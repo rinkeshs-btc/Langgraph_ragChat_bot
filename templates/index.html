@@ -1,0 +1,201 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SBI Home Loan Assistant</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --primary-blue: #2c3394; /* SBI Blue */
+            --secondary-bg: #f0f2f5;
+            --user-bubble: #007bff;
+            --ai-bubble: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            background-color: var(--secondary-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        /* Main Container */
+        .chat-container {
+            width: 100%;
+            max-width: 500px;
+            height: 90vh;
+            background: white;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        /* Header */
+        header {
+            background: var(--primary-blue);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        header h2 { margin: 0; font-size: 1.2rem; }
+
+        /* Chat Window */
+        #chat {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background-color: #f9f9f9;
+        }
+
+        /* Message Bubbles */
+        .message {
+            max-width: 80%;
+            padding: 10px 15px;
+            border-radius: 18px;
+            font-size: 0.95rem;
+            line-height: 1.4;
+            position: relative;
+        }
+
+        .user {
+            align-self: flex-end;
+            background-color: var(--user-bubble);
+            color: white;
+            border-bottom-right-radius: 2px;
+        }
+
+        .ai {
+            align-self: flex-start;
+            background-color: var(--ai-bubble);
+            color: #333;
+            border-bottom-left-radius: 2px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            border: 1px solid #eee;
+        }
+
+        /* Markdown Styling inside Bubbles */
+        .ai p { margin: 5px 0; }
+        .ai code { background: #f0f0f0; padding: 2px 4px; border-radius: 4px; }
+        .ai pre { background: #f8f8f8; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; }
+
+        /* Input Area */
+        .input-area {
+            padding: 15px;
+            background: white;
+            border-top: 1px solid #eee;
+            display: flex;
+            gap: 10px;
+        }
+
+        input {
+            flex-grow: 1;
+            padding: 12px 15px;
+            border-radius: 25px;
+            border: 1px solid #ddd;
+            outline: none;
+            transition: border 0.3s;
+        }
+
+        input:focus { border-color: var(--primary-blue); }
+
+        button {
+            padding: 10px 20px;
+            cursor: pointer;
+            background: var(--primary-blue);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-weight: bold;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.9; }
+
+        /* Typing Indicator */
+        .typing { font-style: italic; font-size: 0.8rem; color: #888; }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <header>
+            <div style="width: 30px; height: 30px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--primary-blue); font-weight: bold;">S</div>
+            <h2>Sbi Home Loan </h2>
+        </header>
+
+        <div id="chat">
+            <div class="message ai">Hi! I'm your SBI Home Loan Assistant. How can I help you today?</div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="msg" placeholder="Type your query..." autocomplete="off" onkeydown="if(event.key==='Enter') send()">
+            <button onclick="send()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        let currentUserId = localStorage.getItem('user_id') || null;
+        const threadId = Math.random().toString(36).substring(2, 15);
+        const chat = document.getElementById('chat');
+
+        async function send() {
+            const chat = document.getElementById('chat');
+            const input = document.getElementById('msg');
+            const text = input.value.trim();
+            if(!text) return;
+
+            // Add user bubble
+            chat.innerHTML += `<div class="message user">${text}</div>`;
+            input.value = '';
+
+            // Scroll to bottom
+            chat.scrollTop = chat.scrollHeight;
+
+            // Loading state
+            const loadingId = 'ai-' + Date.now();
+            chat.innerHTML += `<div id="${loadingId}" class="message ai typing">Thinking...</div>`;
+            chat.scrollTop = chat.scrollHeight;
+
+            try {
+                const res = await fetch('/chat', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({thread_id: threadId, question: text, user_id: currentUserId})
+                });
+                const data = await res.json();
+
+                if (!res.ok) {
+                const errorText = await res.text(); // Get the error message from the server
+                console.error(`Server Error: ${res.status}`, errorText);
+                document.getElementById(loadingId).innerHTML = `Server Error: ${res.status}`;
+                return;
+                }
+
+                currentUserId = data.user_id;
+                localStorage.setItem('user_id', currentUserId);
+
+                const formattedResponse = marked.parse(data.answer);
+                const loadingDiv = document.getElementById(loadingId);
+                loadingDiv.classList.remove('typing');
+                loadingDiv.innerHTML = formattedResponse;
+            } catch (e) {
+                document.getElementById(loadingId).innerHTML = `<span style="color:red;">Error fetching response.</span>`;
+            }
+            chat.scrollTop = chat.scrollHeight;
+        }
+    </script>
+</body>
+</html>

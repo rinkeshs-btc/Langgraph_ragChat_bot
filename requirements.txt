@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+python-dotenv
+psycopg[binary]
+langchain
+langchain-core
+langchain-community
+langchain-postgres
+langchain-groq
+sentence-transformers
+pypdf
+huggingface-hub
+
+langgraph
+langgraph-checkpoint-postgres
+psycopg[binary,pool]
+langchain-huggingface
