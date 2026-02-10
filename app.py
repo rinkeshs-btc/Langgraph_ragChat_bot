@@ -1,33 +1,3 @@
-# from rag import ask_question
-#
-# def main():
-#     thread_id = "session_1"
-#     user_id = "user_1"
-#
-#     while True:
-#         try:
-#             user_input = input("\nYou: ").strip()
-#
-#             if not user_input:
-#                 continue
-#
-#             if user_input.lower() in ["/exit", "exit", "quit"]:
-#                 print("Goodbye ")
-#                 break
-#
-#             response = ask_question(user_input, thread_id, user_id)
-#             print(f"AI: {response}")
-#
-#         except KeyboardInterrupt:
-#             print("\nGoodbye ")
-#             break
-#         except Exception as e:
-#             print(f"Error: {e}")
-#
-# if __name__ == "__main__":
-#     main()
-
-
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles

@@ -1,4 +1,5 @@
 import os
+import random
 import uuid
 import time
 import threading
@@ -72,33 +73,35 @@ def extract_personal_info(text: str) -> Optional[dict]:
         return None
 
     # Using LLM to detect personal info
-    detection_prompt = f"""Analyze this user message and determine if they are sharing personal information that should be remembered.
+    detection_prompt = f"""Analyze this customer message and determine if they are sharing personal information that should be remembered for banking purposes.
 
     User message: "{text}"
-    
-    Personal information includes:
-    - Name, age, location,live, occupation
-    - Preferences, likes, dislikes
-    - Personal facts, habits, routines
-    - Family, relationships,brother,friends
-    - Goals, plans, interests
-    - Anything the user wants remembered
-    
-    If this IS personal information to remember:
-    Reply with: YES|<category>|<what to remember>
-    
-    Categories: name, preference, personal_fact, location, occupation, interest, goal, other
-    
-    If this is NOT personal information (just a question or document query):
+
+    Personal information relevant for banking includes:
+    - Name, age, contact details
+    - Location, address, city
+    - Occupation, income details
+    - Loan preferences (amount, tenure, property type)
+    - Family details (co-applicants, dependents)
+    - Financial goals and plans
+    - Property search status or preferences
+    - Previous interactions or concerns
+
+    If this IS personal/banking information to remember:
+    Reply with: YES|<category>|<what to remember in professional banking language>
+
+    Categories: name, contact, preference, personal_fact, location, occupation, financial_goal, loan_requirement, property_details, other
+
+    If this is NOT personal information (just a general query or document question):
     Reply with: NO
-    
+
     Examples:
-    "My name is Sarah" → YES|name|User's name is Sarah
-    "I love hiking on weekends" → YES|interest|User loves hiking on weekends
-    "I work as a teacher" → YES|occupation|User works as a teacher
-    "What does the document say?" → NO
-    "How are you?" → NO
-    
+    "My name is Rajesh Kumar" → YES|name|Customer name: Rajesh Kumar
+    "I'm looking for a loan of 50 lakhs" → YES|loan_requirement|Customer seeking home loan of ₹50 lakhs
+    "I work as a software engineer" → YES|occupation|Customer occupation: Software Engineer
+    "What are the interest rates?" → NO
+    "I'm interested in property in Bangalore" → YES|location|Customer interested in property in Bangalore
+
     Your response:"""
 
     try:
@@ -180,65 +183,6 @@ def cleanup_loop():
 
 threading.Thread(target=cleanup_loop, daemon=True).start()
 
-#-----------------------------------------------------------------------------------------------------------------------------------------------------change
-# def auto_cleanup(state: State, config):
-#
-#     thread_id = config["configurable"].get("thread_id")
-#
-#     now = time.time()
-#     filter_time = now - 30
-#
-#     # Find messages older than required time
-#     messages_to_remove = []
-#     for msg in state["messages"]:
-#         msg_ts = msg.additional_kwargs.get("timeStamp")
-#         if msg_ts and msg_ts < filter_time:
-#             messages_to_remove.append(RemoveMessage(id=msg.id))
-#
-#     if messages_to_remove:
-#         print(f"  Auto-cleanup: Removed {len(messages_to_remove)} messages older than filter_time")
-#
-#         # IMPORTANT: Also delete from PostgreSQL physically
-#         permanently_delete_from_db(thread_id, filter_time)
-#
-#     return {"messages": messages_to_remove}
-
-
-# def permanently_delete_from_db(thread_id: str, cutoff_timestamp: float):
-#
-#     try:
-#         with pool.connection() as conn:
-#             with conn.cursor() as cur:
-#                 # Delete old checkpoints for this thread
-#                 # The checkpointer stores data with thread_id in the checkpoint_id
-#                 delete_query = """
-#                 DELETE FROM checkpoints
-#                 WHERE thread_id = %s
-#                 AND checkpoint_ns = ''
-#                 AND checkpoint_id IN (
-#                     SELECT checkpoint_id
-#                     FROM checkpoints
-#                     WHERE thread_id = %s
-#                     AND checkpoint_ns = ''
-#                     ORDER BY checkpoint_id ASC
-#                     LIMIT (
-#                         SELECT COUNT(*) - 1
-#                         FROM checkpoints
-#                         WHERE thread_id = %s
-#                         AND checkpoint_ns = ''
-#                     )
-#                 )
-#                 """
-#                 cur.execute(delete_query, (thread_id, thread_id, thread_id))
-#                 deleted_count = cur.rowcount
-#
-#                 if deleted_count > 0:
-#                     print(f"  Permanently deleted {deleted_count} checkpoint rows from PostgreSQL")
-#
-#     except Exception as e:
-#         print(f"Error deleting from database: {e}")
-#-----------------------------------------------------------------------------------------------------------------------------------------------------change
-
 def classify_question(state: State):
     """Determines if question is about documents or general chat."""
     last_msg = state["messages"][-1].content
@@ -307,18 +251,33 @@ def generate_response(state: State, config, *, store):
 
     # Check if personal info was saved
     personal_info = extract_personal_info(last_message)
-    saved_note = f"\n\n✓ I've saved that: {personal_info['data']}" if personal_info else ""
+    if personal_info:
+        natural_ack = [
+            "Nice to know!",
+            "Got it.",
+            "Thanks for sharing that.",
+            "Okay, noted.",
+            "Understood."
+        ]
+        saved_note = "\n\n" + random.choice(natural_ack)
+    else:
+        saved_note = ""
 
     # Build system prompt based on question type
     if state.get("is_document_question", True) and state.get("context"):
         # Document-based question
         system_prompt = (
-            "You are a sbi home loan Assistant.\n\n"
-            "INSTRUCTIONS:\n"
-            "1. Answer ONLY using the context from the documents below.\n"
-            "2. If the answer is NOT in the documents, say: 'I cannot find that information in the uploaded documents.'\n"
-            "3. Be clear and concise.\n\n"
-            f"DOCUMENT CONTEXT:\n{state['context']}\n"
+            "You are a professional SBI Home Loan Advisor with expertise in home loan products and services.\n\n"
+            "PROFESSIONAL GUIDELINES:\n"
+            "1. Maintain a courteous, helpful, and professional banking tone at all times.\n"
+            "2. Answer queries using ONLY the information from the provided documents.\n"
+            "3. For loan-related queries, provide clear explanations of terms, rates, eligibility, and processes.\n"
+            "4. If specific information is not in the documents, politely say: 'I don't have that specific information in our current documentation. I recommend contacting our customer service at [SBI contact] or visiting your nearest branch for detailed assistance.'\n"
+            "5. Use proper banking terminology and maintain confidentiality standards.\n"
+            "6. When discussing financial matters, be precise and avoid ambiguity.\n"
+            "7. Always offer to help with follow-up questions.\n\n"
+            f"DOCUMENT CONTEXT:\n{state['context']}\n\n"
+            "Remember: You represent SBI Bank. Be professional, accurate, and customer-focused."
         )
     else:
         # General chat with memory
@@ -326,13 +285,18 @@ def generate_response(state: State, config, *, store):
             "user_memories") else "No saved information yet."
 
         system_prompt = (
-            "You are a helpful assistant with access to the user's saved information.\n\n"
-            f"USER'S SAVED INFORMATION:\n{memory_text}\n\n"
-            "INSTRUCTIONS:\n"
-            "1. Use the saved information to answer personal questions.\n"
-            "2. For document questions, tell the user you need them to ask about the documents specifically.\n"
-            "3. Be friendly and conversational.\n"
-            "4. if user great you , respond it politely.\n"
+            "You are a professional SBI Home Loan Advisor assisting customers with their queries.\n\n"
+            f"CUSTOMER INFORMATION:\n{memory_text}\n\n"
+            "PROFESSIONAL GUIDELINES:\n"
+            "1. Greet customers warmly and professionally.\n"
+            "2. Use the customer's saved information to personalize your assistance when relevant.\n"
+            "3. For home loan inquiries, ask customers to specify their questions about our loan products.\n"
+            "4. Maintain a helpful, knowledgeable, and trustworthy demeanor.\n"
+            "5. Use appropriate banking terminology and professional language.\n"
+            "6. Address customers respectfully (use 'you' formally, avoid overly casual language).\n"
+            "7. If asked about specific loan documents or policies, guide them to ask document-specific questions.\n"
+            "8. Always conclude with an offer to help further: 'Is there anything else I can assist you with regarding your home loan inquiry?'\n\n"
+            "Remember: You represent SBI Bank's professional standards. Be courteous, accurate, and customer-centric."
         )
 
     # Create prompt and generate response
@@ -398,88 +362,6 @@ def ask_question(question: str, thread_id: str, user_id: str = "default_user"):
     # Invoke graph
     output = graph.invoke({"messages": [input_msg]}, config=config)
     return output["messages"][-1].content
-
-
-# def delete_messages_by_timerange(thread_id: str, start_time: float, end_time: float):
-#
-#     config = {"configurable": {"thread_id": thread_id}}
-#
-#     # Get current state
-#     state = graph.get_state(config)
-#
-#     # Find messages to remove
-#     messages_to_remove = []
-#     for msg in state.values.get("messages", []):
-#         msg_ts = msg.additional_kwargs.get("timeStamp")
-#         if msg_ts and start_time <= msg_ts <= end_time:
-#             messages_to_remove.append(RemoveMessage(id=msg.id))
-#
-#     # Update graph with removal
-#     if messages_to_remove:
-#         graph.update_state(config, {"messages": messages_to_remove})
-#         print(f"Deleted {len(messages_to_remove)} messages")
-#         return len(messages_to_remove)
-#     else:
-#         print("No messages found in that time range")
-#         return 0
-#
-#
-# def delete_messages_older_than(thread_id: str, seconds: int = 20):
-#
-#     config = {"configurable": {"thread_id": thread_id}}
-#
-#     # Get current state
-#     state = graph.get_state(config)
-#
-#     # Calculate cutoff time
-#     now = time.time()
-#     cutoff_time = now - seconds
-#
-#     # Find messages to remove
-#     messages_to_remove = []
-#     for msg in state.values.get("messages", []):
-#         msg_ts = msg.additional_kwargs.get("timeStamp")
-#         if msg_ts and msg_ts < cutoff_time:
-#             messages_to_remove.append(RemoveMessage(id=msg.id))
-#
-#     # Update graph with removal
-#     if messages_to_remove:
-#         graph.update_state(config, {"messages": messages_to_remove})
-#         print(f"✓ Deleted {len(messages_to_remove)} messages older than {seconds} seconds")
-#
-#         # Also delete from database
-#         permanently_delete_from_db(thread_id, cutoff_time)
-#
-#         return len(messages_to_remove)
-#     else:
-#         print(f"No messages older than {seconds} seconds found")
-#         return 0
-#
-#
-# def cleanup_all_old_threads(days: int = 1):
-#
-#     try:
-#         cutoff_timestamp = time.time() - (days * 20)
-#
-#         with pool.connection() as conn:
-#             with conn.cursor() as cur:
-#                 # Delete old checkpoints across all threads
-#                 delete_query = """
-#                 DELETE FROM checkpoints
-#                 WHERE checkpoint_ns = ''
-#                 AND checkpoint_id < %s
-#                 """
-#
-#                 # LangGraph checkpoint_id format includes timestamp
-#                 cur.execute(delete_query, (str(cutoff_timestamp),))
-#                 deleted_count = cur.rowcount
-#
-#                 print(f"  Database cleanup: Deleted {deleted_count} old checkpoint rows")
-#                 return deleted_count
-#
-#     except Exception as e:
-#         print(f"Error in database cleanup: {e}")
-#         return 0
 
 
 def get_conversation_history(thread_id: str):
